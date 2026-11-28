@@ -20,6 +20,16 @@ const config: CapacitorConfig = {
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],
     },
+    // 🔥 لازم: الـ FirebaseAuthentication plugin بينشئ الـ
+    // GoogleAuthProviderHandler بس لو 'google.com' موجود في قائمة
+    // الـ providers دي (الافتراضي [] فاضية). من غيرها signInWithGoogle()
+    // بيرمي NullPointerException على handler null — وده كان خطأ
+    // "Attempt to invoke virtual method ... GoogleAuthProviderHandler ...
+    // on a null object reference" اللي ظهر على الموبايل.
+    FirebaseAuthentication: {
+      skipNativeAuth: false,
+      providers: ['google.com'],
+    },
   },
 };
 
