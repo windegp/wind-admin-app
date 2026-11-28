@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Browser } from '@capacitor/browser';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 
-// 🔥 هذا الملف بيشتغل أول ما التطبيق يفتح: يطلب إذن الإشعارات، يسجل
-// التوكن الـ Native، يبعته للسيرفر، وبعدين يفتح windeg.com.
+// 🔥 هذا الملف بيشتغل أول ما التطبيق يفتح: يسجّل دخول بجوجل (Native)،
+// يطلب إذن الإشعارات، يسجل التوكن الـ Native، يبعته للسيرفر
+// (مع Authorization: Bearer <Firebase ID token>)، وبعدين يفتح windeg.com.
 //
 // ⚠️ مهم: التحويل بيتم عن طريق Browser.open (Chrome Custom Tabs) مش
 // window.location.href جوه نفس الـ WebView. السبب: جوجل بيمنع تسجيل
@@ -12,6 +14,14 @@ import { Browser } from '@capacitor/browser';
 // يكمل". Custom Tabs مختلفة: بتشارك جلسة Chrome العادية (يعني لو
 // مسجل دخول في Chrome أصلاً، هيدخل على طول من غير ما يطلب تسجيل دخول
 // تاني)، ومسموح بيها رسميًا من جوجل لتسجيل الدخول.
+//
+// 🔥 تسجيل الدخول اللي هنا مختلف: FirebaseAuthentication.signInWithGoogle()
+// بيفتح شاشة تسجيل الدخول الأصلية بتاعة Google (Native Google Sign-In SDK)،
+// مش WebView — فمش بيتأثر بحظر disallowed_useragent. لازم يتم قبل تسجيل
+// التوكن، لأن السيرفر (من بعد PR #77 في مستودع الموقع) بيرفض أي تسجيل
+// توكن من غير Authorization: Bearer <Firebase ID token> (401).
+// لازم تسجّل دخول بنفس حساب Google اللي واخد دور موظف على الموقع
+// (مالك / أدمن / طلبات / مشاهدة فقط) عشان الإشعار يوصلك حسب دورك.
 
 const ADMIN_URL = 'https://windeg.com/admin';
 const REDIRECT_DELAY_MS = 1200; // عشان المستخدم يلحق يشوف رسالة الحالة قبل التحويل
@@ -40,6 +50,35 @@ function App() {
           return;
         }
 
+        // 🔥 تسجيل دخول Google (Native) قبل تسجيل التوكن — السيرفر بيطلب
+        // Firebase ID token مع طلب تسجيل التوكن (PR #77 في مستودع الموقع).
+        // لو مفيش مستخدم مسجّل دخول، بنفتح شاشة Google الأصلية. لو
+        // المستخدم لغى أو تسجيل الدخول فشل، منوقفش التطبيق: بنكمل
+        // للوحة التحكم من غير تسجيل توكن (نفس فكرة مسار رفض الإذن).
+        let idToken: string | null = null;
+        try {
+          const { user } = await FirebaseAuthentication.getCurrentUser();
+          if (!user) {
+            setStatus('سجّل دخول بحساب Google عشان توصلك إشعارات الطلبات...');
+            await FirebaseAuthentication.signInWithGoogle();
+          }
+          const { token } = await FirebaseAuthentication.getIdToken();
+          idToken = token;
+        } catch (authErr) {
+          console.error('Native Google sign-in failed, continuing without token registration:', authErr);
+          setStatus('هتفتح لوحة التحكم من غير تسجيل إشعارات.');
+          setTimeout(() => openAdmin(ADMIN_URL), REDIRECT_DELAY_MS);
+          return;
+        }
+
+        if (!idToken) {
+          console.error('No Firebase ID token, continuing without token registration.');
+          setStatus('هتفتح لوحة التحكم من غير تسجيل إشعارات.');
+          setTimeout(() => openAdmin(ADMIN_URL), REDIRECT_DELAY_MS);
+          return;
+        }
+        const authToken: string = idToken;
+
         await PushNotifications.register();
         setStatus('جاري تسجيل الجهاز...');
 
@@ -47,7 +86,12 @@ function App() {
           try {
             const res = await fetch('https://windeg.com/api/register-admin-token', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                // 🔥 السيرفر (PR #77) بيطلب Firebase ID token — من غيره
+                // الطلب بيرجع 401 والتوكن مش بيتسجل.
+                Authorization: `Bearer ${authToken}`,
+              },
               body: JSON.stringify({ token: token.value, platform: 'android-native' }),
             });
 

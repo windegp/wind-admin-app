@@ -6,6 +6,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^6.3.1",
     "@capacitor/android": "^6.1.2",
     "@capacitor/browser": "^6.0.6",
     "@capacitor/core": "^6.1.2",
