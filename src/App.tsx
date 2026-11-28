@@ -66,8 +66,16 @@ function App() {
           idToken = token;
         } catch (authErr) {
           console.error('Native Google sign-in failed, continuing without token registration:', authErr);
-          setStatus('هتفتح لوحة التحكم من غير تسجيل إشعارات.');
-          setTimeout(() => openAdmin(ADMIN_URL), REDIRECT_DELAY_MS);
+          // 🔧 تشخيص مؤقت (نسخة diag فقط): اعرض الخطأ الفعلي بدل الرسالة
+          // العامة، وأخّر التحويل 15 ثانية عشان الرسالة تتلحق تتقري وتتصوّر.
+          const errObj = authErr as { code?: unknown; message?: unknown } | null;
+          const errCode =
+            errObj && typeof errObj === 'object' && errObj.code !== undefined
+              ? String(errObj.code)
+              : '';
+          const errMessage = authErr instanceof Error ? authErr.message : String(authErr);
+          setStatus(`خطأ دخول جوجل: ${errCode ? `[${errCode}] ` : ''}${errMessage}`);
+          setTimeout(() => openAdmin(ADMIN_URL), 15000);
           return;
         }
 

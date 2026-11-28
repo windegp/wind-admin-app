@@ -13,4 +13,9 @@ ext {
     androidxJunitVersion = '1.1.5'
     androidxEspressoCoreVersion = '3.5.1'
     cordovaAndroidVersion = '10.1.1'
+    // 🔥 @capacitor-firebase/authentication: without this, play-services-auth
+    // is only `compileOnly` in the plugin, so GoogleSignIn classes are NOT
+    // packaged into the APK and `new GoogleAuthProviderHandler()` throws
+    // NoClassDefFoundError at runtime (handler could not be created).
+    rgcfaIncludeGoogle = true
 }

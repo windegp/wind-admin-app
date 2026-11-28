@@ -1,0 +1,96 @@
+--- /tmp/FirebaseAuthentication.java.orig	2026-11-28 19:04:36.995909673 +0000
++++ node_modules/@capacitor-firebase/authentication/android/src/main/java/io/capawesome/capacitorjs/plugins/firebase/authentication/FirebaseAuthentication.java	2026-11-28 19:04:49.585884168 +0000
+@@ -290,7 +290,12 @@
+     }
+ 
+     public void linkWithGoogle(final PluginCall call) {
+-        googleAuthProviderHandler.link(call);
++        GoogleAuthProviderHandler handler = getGoogleAuthProviderHandler();
++        if (handler == null) {
++            call.reject("Google sign-in is not available: the Google sign-in handler could not be created on this device.");
++            return;
++        }
++        handler.link(call);
+     }
+ 
+     public void linkWithMicrosoft(final PluginCall call) {
+@@ -493,7 +498,12 @@
+     }
+ 
+     public void signInWithGoogle(final PluginCall call) {
+-        googleAuthProviderHandler.signIn(call);
++        GoogleAuthProviderHandler handler = getGoogleAuthProviderHandler();
++        if (handler == null) {
++            call.reject("Google sign-in is not available: the Google sign-in handler could not be created on this device.");
++            return;
++        }
++        handler.signIn(call);
+     }
+ 
+     public void signInWithMicrosoft(final PluginCall call) {
+@@ -647,11 +657,21 @@
+     }
+ 
+     public void handleGoogleAuthProviderSignInActivityResult(@NonNull final PluginCall call, @NonNull ActivityResult result) {
+-        googleAuthProviderHandler.handleOnActivityResult(call, result, false);
++        GoogleAuthProviderHandler handler = getGoogleAuthProviderHandler();
++        if (handler == null) {
++            call.reject("Google sign-in is not available: the Google sign-in handler could not be created on this device.");
++            return;
++        }
++        handler.handleOnActivityResult(call, result, false);
+     }
+ 
+     public void handleGoogleAuthProviderLinkActivityResult(@NonNull final PluginCall call, @NonNull ActivityResult result) {
+-        googleAuthProviderHandler.handleOnActivityResult(call, result, true);
++        GoogleAuthProviderHandler handler = getGoogleAuthProviderHandler();
++        if (handler == null) {
++            call.reject("Google sign-in is not available: the Google sign-in handler could not be created on this device.");
++            return;
++        }
++        handler.handleOnActivityResult(call, result, true);
+     }
+ 
+     public void handlePlayGamesAuthProviderSignInActivityResult(@NonNull final PluginCall call, @NonNull ActivityResult result) {
+@@ -932,7 +952,17 @@
+             facebookAuthProviderHandler = new FacebookAuthProviderHandler(this);
+         }
+         if (providerList.contains(ProviderId.GOOGLE)) {
+-            googleAuthProviderHandler = new GoogleAuthProviderHandler(this);
++            // WIND fix (fixed2 startup crash): creating the Google handler builds a
++            // GoogleSignInClient at plugin load time. If that fails on the device
++            // (Play Services / sign-in init), it must never kill the app at startup.
++            // Leave the handler null and let sign-in report the failure as a normal
++            // error instead (see getGoogleAuthProviderHandler()).
++            try {
++                googleAuthProviderHandler = new GoogleAuthProviderHandler(this);
++            } catch (Throwable t) {
++                Logger.error(TAG, "Failed to create GoogleAuthProviderHandler, Google sign-in disabled: " + t.getMessage(), t);
++                googleAuthProviderHandler = null;
++            }
+         }
+         if (providerList.contains(ProviderId.PHONE)) {
+             phoneAuthProviderHandler = new PhoneAuthProviderHandler(this);
+@@ -942,4 +972,22 @@
+         }
+         oAuthProviderHandler = new OAuthProviderHandler(this);
+     }
++
++    /**
++     * WIND fix (fixed2 startup crash): lazily create the Google handler on first use,
++     * so a Google Sign-In init failure can never kill the app at startup. Returns null
++     * when the handler could not be created; callers must reject the call instead of
++     * dereferencing a null handler.
++     */
++    private GoogleAuthProviderHandler getGoogleAuthProviderHandler() {
++        if (googleAuthProviderHandler == null) {
++            try {
++                googleAuthProviderHandler = new GoogleAuthProviderHandler(this);
++            } catch (Throwable t) {
++                Logger.error(TAG, "Failed to create GoogleAuthProviderHandler, Google sign-in disabled: " + t.getMessage(), t);
++                googleAuthProviderHandler = null;
++            }
++        }
++        return googleAuthProviderHandler;
++    }
+ }
